@@ -1,5 +1,4 @@
 
-
 class PotholeDetection {
   final String className;
   final double confidence;
@@ -12,12 +11,27 @@ class PotholeDetection {
   });
 
   factory PotholeDetection.fromJson(Map<String, dynamic> json) {
-    return PotholeDetection(
-      className: json['class'] ?? 'pothole',
-      confidence: (json['confidence'] as num).toDouble(),
-      boundingBox: (json['bounding_box'] as List)
+    final box = json['box'];
+
+    List<double> coordinates;
+
+    if (box is Map) {
+      coordinates = [
+        (box['x'] as num).toDouble(),
+        (box['y'] as num).toDouble(),
+        (box['width'] as num).toDouble(),
+        (box['height'] as num).toDouble(),
+      ];
+    } else {
+      coordinates = (json['bounding_box'] as List? ?? [])
           .map((value) => (value as num).toDouble())
-          .toList(),
+          .toList();
+    }
+
+    return PotholeDetection(
+      className: (json['label'] ?? json['class'] ?? 'pothole').toString(),
+      confidence: (json['confidence'] as num).toDouble(),
+      boundingBox: coordinates,
     );
   }
 
@@ -30,6 +44,7 @@ class PotholeDetection {
   }
 }
 
+// Road detection model
 class RoadDetection {
   final String id;
   final String imagePath;
@@ -60,7 +75,7 @@ class RoadDetection {
       'image_width': imageWidth,
       'image_height': imageHeight,
       'pothole_count': potholeCount,
-      'detections': detections.map((e) => e.toJson()).toList(),
+      'detections': detections.map((item) => item.toJson()).toList(),
       'model_name': modelName,
       'inference_mode': inferenceMode,
       'created_at': createdAt.toIso8601String(),
@@ -69,22 +84,25 @@ class RoadDetection {
 
   factory RoadDetection.fromJson(Map<String, dynamic> json) {
     return RoadDetection(
-      id: json['id'] as String,
+      id: json['id'] ?? '',
       imagePath: json['image_path'] ?? '',
-      imageWidth: json['image_width'] ?? 0,
-      imageHeight: json['image_height'] ?? 0,
-      potholeCount: json['pothole_count'] ?? 0,
+      imageWidth: (json['image_width'] as num?)?.toInt() ?? 0,
+      imageHeight: (json['image_height'] as num?)?.toInt() ?? 0,
+      potholeCount: (json['pothole_count'] as num?)?.toInt() ?? 0,
       detections: (json['detections'] as List? ?? [])
-          .map((e) => PotholeDetection.fromJson(
-              Map<String, dynamic>.from(e)))
+          .map((item) => PotholeDetection.fromJson(
+                Map<String, dynamic>.from(item as Map),
+              ))
           .toList(),
       modelName: json['model_name'] ?? '',
-      inferenceMode: json['inference_mode'] ?? 'online',
-      createdAt: DateTime.parse(json['created_at'] as String),
+      inferenceMode: json['inference_mode'] ?? '',
+      createdAt: DateTime.tryParse(json['created_at'] ?? '') ??
+          DateTime.now(),
     );
   }
 }
 
+// Road report model
 class RoadReport {
   final String id;
   final String detectionId;
@@ -118,17 +136,19 @@ class RoadReport {
 
   factory RoadReport.fromJson(Map<String, dynamic> json) {
     return RoadReport(
-      id: json['id'] as String,
-      detectionId: json['detection_id'] as String,
+      id: json['id'] ?? '',
+      detectionId: json['detection_id'] ?? '',
       latitude: (json['latitude'] as num).toDouble(),
       longitude: (json['longitude'] as num).toDouble(),
-      roadName: json['road_name'] ?? 'Unknown road',
-      reportedAt: DateTime.parse(json['reported_at'] as String),
+      roadName: json['road_name'] ?? 'Not specified',
+      reportedAt: DateTime.tryParse(json['reported_at'] ?? '') ??
+          DateTime.now(),
       reviewStatus: json['review_status'] ?? 'pending',
     );
   }
 }
 
+// Complaint model
 class Complaint {
   final String id;
   final String reportId;
@@ -140,7 +160,7 @@ class Complaint {
     required this.id,
     required this.reportId,
     required this.description,
-    required this.status,
+    this.status = 'pending',
     required this.createdAt,
   });
 
@@ -156,15 +176,17 @@ class Complaint {
 
   factory Complaint.fromJson(Map<String, dynamic> json) {
     return Complaint(
-      id: json['id'] as String,
-      reportId: json['report_id'] as String,
+      id: json['id'] ?? '',
+      reportId: json['report_id'] ?? '',
       description: json['description'] ?? '',
-      status: json['status'] ?? 'submitted',
-      createdAt: DateTime.parse(json['created_at'] as String),
+      status: json['status'] ?? 'pending',
+      createdAt: DateTime.tryParse(json['created_at'] ?? '') ??
+          DateTime.now(),
     );
   }
 }
 
+// Contractor matching model
 class ContractorMatch {
   final String? contractorName;
   final String? tenderId;

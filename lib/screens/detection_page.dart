@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/rasta_data_models.dart';
 import '../services/rasta_storage_service.dart';
 import '../services/rasta_location_service.dart';
+import '../services/rasta_ai_service.dart';
 
 class DetectionPage extends StatefulWidget {
   const DetectionPage({super.key});
@@ -18,8 +19,10 @@ class DetectionPage extends StatefulWidget {
 class _DetectionPageState extends State<DetectionPage> {
   final RastaStorageService _storage = RastaStorageService();
   final RastaLocationService _locationService = RastaLocationService();
+  final RastaAiService _aiService = RastaAiService();
 
   Uint8List? imageBytes;
+  String? selectedFileName;
 
   bool analyzed = false;
   bool loading = false;
@@ -31,6 +34,7 @@ class _DetectionPageState extends State<DetectionPage> {
   double? locationAccuracy;
 
   String? latestDetectionId;
+  RoadDetection? latestResult;
 
   List<RoadDetection> savedDetections = [];
 
@@ -69,9 +73,11 @@ class _DetectionPageState extends State<DetectionPage> {
 
         setState(() {
           imageBytes = bytes;
+          selectedFileName = file.name;
           analyzed = false;
           reportSaved = false;
           latestDetectionId = null;
+          latestResult = null;
         });
       }
     } catch (e) {
@@ -91,8 +97,7 @@ class _DetectionPageState extends State<DetectionPage> {
     });
 
     try {
-      final position =
-          await _locationService.getCurrentLocation();
+      final position = await _locationService.getCurrentLocation();
 
       if (!mounted) return;
 
@@ -112,9 +117,7 @@ class _DetectionPageState extends State<DetectionPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('GPS error: $e'),
-        ),
+        SnackBar(content: Text('GPS error: $e')),
       );
     } finally {
       if (mounted) {
@@ -125,31 +128,44 @@ class _DetectionPageState extends State<DetectionPage> {
     }
   }
 
-  Future<void> runDemoAnalysis() async {
+  Future<void> runAiAnalysis() async {
     if (imageBytes == null || loading) return;
 
     setState(() {
       loading = true;
       analyzed = false;
       latestDetectionId = null;
+      latestResult = null;
       reportSaved = false;
     });
 
     try {
-      // Demonstration only. No AI model is running here.
-      await Future.delayed(const Duration(seconds: 2));
+      // Send the selected image to the real FastAPI ONNX model.
+      final response = await _aiService.detectPotholes(
+        imageBytes: imageBytes!,
+        fileName: selectedFileName ?? 'road.jpg',
+      );
+
+      final rawDetections = response['detections'] as List? ?? [];
+
+      final detections = rawDetections.map((item) {
+        return PotholeDetection.fromJson(
+          Map<String, dynamic>.from(item as Map),
+        );
+      }).toList();
 
       final now = DateTime.now();
 
       final record = RoadDetection(
         id: now.microsecondsSinceEpoch.toString(),
-        imagePath: 'demo_image_not_persisted',
-        imageWidth: 0,
-        imageHeight: 0,
-        potholeCount: 1,
-        detections: [],
-        modelName: 'RASTA Demo - No trained model',
-        inferenceMode: 'demo',
+        imagePath: selectedFileName ?? 'road_image',
+        imageWidth: (response['image_width'] as num?)?.toInt() ?? 0,
+        imageHeight: (response['image_height'] as num?)?.toInt() ?? 0,
+        potholeCount: (response['pothole_count'] as num?)?.toInt()
+            ?? detections.length,
+        detections: detections,
+        modelName: 'best.onnx (ONNX Runtime)',
+        inferenceMode: 'online',
         createdAt: now,
       );
 
@@ -161,11 +177,15 @@ class _DetectionPageState extends State<DetectionPage> {
       setState(() {
         analyzed = true;
         latestDetectionId = record.id;
+        latestResult = record;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Demo record saved locally.'),
+        SnackBar(
+          content: Text(
+            'AI analysis complete: ${record.potholeCount} potholes detected.',
+          ),
+          backgroundColor: const Color(0xFF176B45),
         ),
       );
     } catch (e) {
@@ -173,7 +193,9 @@ class _DetectionPageState extends State<DetectionPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not save detection: $e'),
+          content: Text('AI detection failed: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 8),
         ),
       );
     } finally {
@@ -223,9 +245,7 @@ class _DetectionPageState extends State<DetectionPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not save road report: $e'),
-        ),
+        SnackBar(content: Text('Could not save road report: $e')),
       );
     }
   }
@@ -238,19 +258,28 @@ class _DetectionPageState extends State<DetectionPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Record deleted.'),
-        ),
+        const SnackBar(content: Text('Record deleted.')),
       );
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Delete failed: $e'),
-        ),
+        SnackBar(content: Text('Delete failed: $e')),
       );
     }
+  }
+
+  double? get averageConfidence {
+    final detections = latestResult?.detections ?? [];
+
+    if (detections.isEmpty) return null;
+
+    final total = detections.fold<double>(
+      0,
+      (sum, item) => sum + item.confidence,
+    );
+
+    return total / detections.length;
   }
 
   @override
@@ -278,7 +307,7 @@ class _DetectionPageState extends State<DetectionPage> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Upload a road image to begin pothole analysis.',
+              'Upload a road image to detect potholes using the RASTA AI model.',
               style: TextStyle(color: Colors.black54),
             ),
             const SizedBox(height: 24),
@@ -321,6 +350,14 @@ class _DetectionPageState extends State<DetectionPage> {
                     ),
             ),
 
+            if (selectedFileName != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Selected: $selectedFileName',
+                style: const TextStyle(color: Colors.black54),
+              ),
+            ],
+
             const SizedBox(height: 20),
 
             Wrap(
@@ -340,10 +377,12 @@ class _DetectionPageState extends State<DetectionPage> {
                 ElevatedButton.icon(
                   onPressed: imageBytes == null || loading
                       ? null
-                      : runDemoAnalysis,
+                      : runAiAnalysis,
                   icon: const Icon(Icons.analytics),
-                  label: const Text('Run Demo Analysis'),
+                  label: const Text('Detect Potholes'),
                   style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF176B45),
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.all(16),
                   ),
                 ),
@@ -403,9 +442,7 @@ class _DetectionPageState extends State<DetectionPage> {
                           SizedBox(width: 8),
                           Text(
                             'GPS Location Captured',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
+                            style: TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -448,43 +485,82 @@ class _DetectionPageState extends State<DetectionPage> {
                   children: [
                     CircularProgressIndicator(),
                     SizedBox(height: 12),
-                    Text('Processing demonstration...'),
+                    Text('Running RASTA AI ONNX model...'),
+                    SizedBox(height: 6),
+                    Text(
+                      'Please wait while the image is analysed.',
+                      style: TextStyle(color: Colors.black54),
+                    ),
                   ],
                 ),
               ),
             ],
 
-            if (analyzed) ...[
+            // Actual AI results
+            if (analyzed && latestResult != null) ...[
               const SizedBox(height: 20),
               Card(
                 color: const Color(0xFFE8F3EB),
-                child: const Padding(
-                  padding: EdgeInsets.all(20),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Demonstration Analysis Result',
+                      const Text(
+                        'RASTA AI Detection Result',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      SizedBox(height: 16),
-                      Text('Pothole count: 1 (sample result)'),
-                      SizedBox(height: 8),
-                      Text('Severity: High (sample result)'),
-                      SizedBox(height: 8),
-                      Text('Confidence: Not measured'),
-                      SizedBox(height: 16),
+                      const SizedBox(height: 16),
                       Text(
-                        'DEMO MODE: This is a sample result, '
-                        'not an actual AI prediction.',
-                        style: TextStyle(
-                          color: Colors.deepOrange,
+                        'Potholes detected: ${latestResult!.potholeCount}',
+                        style: const TextStyle(
+                          fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                      const SizedBox(height: 10),
+                      Text(
+                        averageConfidence == null
+                            ? 'Confidence: No detections'
+                            : 'Average confidence: ${(averageConfidence! * 100).toStringAsFixed(1)}%',
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Image size: ${latestResult!.imageWidth} × ${latestResult!.imageHeight}',
+                      ),
+                      const SizedBox(height: 10),
+                      Text('AI model: ${latestResult!.modelName}'),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Inference: ONNX Runtime',
+                        style: TextStyle(
+                          color: Color(0xFF176B45),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (latestResult!.detections.isNotEmpty) ...[
+                        const Divider(height: 28),
+                        const Text(
+                          'Individual detections',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        ...latestResult!.detections.asMap().entries.map(
+                          (entry) {
+                            final detection = entry.value;
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Text(
+                                'Pothole ${entry.key + 1}: '
+                                '${(detection.confidence * 100).toStringAsFixed(1)}% confidence',
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -544,10 +620,11 @@ class _DetectionPageState extends State<DetectionPage> {
                       ),
                     ),
                     title: Text(
-                      'Potholes: ${record.potholeCount} (sample)',
+                      'Potholes: ${record.potholeCount}',
                     ),
                     subtitle: Text(
                       'Mode: ${record.inferenceMode.toUpperCase()}\n'
+                      'Model: ${record.modelName}\n'
                       'Saved: ${record.createdAt.toLocal()}',
                     ),
                     isThreeLine: true,
