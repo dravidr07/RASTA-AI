@@ -1,0 +1,28 @@
+﻿[
+  {
+    "id": "RASTA-TN-POONTHANDALAM-001",
+    "village": "Poonthandalam",
+    "block": "Kundrathur",
+    "district": "Kancheepuram",
+    "state": "Tamil Nadu",
+    "tender_id": null,
+    "tender_title": "Providing Cement Concrete Pavement to Bajanai Koil Street at Poonthandalam Panchayat",
+    "department": "Rural Development and Panchayat Raj Department",
+    "work_category": "Civil Works - Roads",
+    "tender_value_inr": 951000,
+    "work_period_days": 120,
+    "published_date": "2026-10-01",
+    "submission_deadline": "2026-10-15",
+    "contractor_name": null,
+    "work_status": "Unknown",
+    "verification_status": "portal_listing_only",
+    "source_name": "Tamil Nadu e-Procurement Portal",
+    "source_url": "https://tntenders.gov.in/nicgep/app?component=%24DirectLink&page=FrontEndTenderDetails&service=direct&session=T&sp=SeX6UJC6NIZsp%2Fvzt2SnA8%2BSJge%2FMOuBR%2BaAsI38I%2Bs4%3D",
+    "source_documents": [
+      "Tendernotice_1.pdf",
+      "sce.pdf",
+      "BOQ_852891.xls"
+    ],
+    "remarks": "Official portal listing. Tender ID and award details still need confirmation from the original tender documents."
+  }
+]
