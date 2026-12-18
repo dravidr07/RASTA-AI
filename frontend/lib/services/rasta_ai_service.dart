@@ -1,11 +1,10 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 class RastaAiService {
-  // Flutter Web running in Chrome on the same computer.
-  static const String baseUrl = 'http://127.0.0.1:8000';
+  static const String baseUrl = 'https://rasta-ai.onrender.com';
 
   Future<Map<String, dynamic>> detectPotholes({
     required Uint8List imageBytes,
@@ -20,7 +19,7 @@ class RastaAiService {
     );
 
     final streamedResponse = await request.send().timeout(
-      const Duration(seconds: 120),
+      const Duration(seconds: 180),
     );
 
     final response = await http.Response.fromStream(streamedResponse);
@@ -40,4 +39,3 @@ class RastaAiService {
     return decoded;
   }
 }
-
