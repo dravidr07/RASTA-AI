@@ -3,14 +3,14 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class RastaTenderService {
-  static const String baseUrl = 'http://127.0.0.1:8000';
+  static const String baseUrl = 'https://rasta-ai.onrender.com';
 
   Future<List<Map<String, dynamic>>> fetchTenders() async {
     final uri = Uri.parse(
       '$baseUrl/tenders/?village=Poonthandalam&block=Kundrathur',
     );
 
-    final response = await http.get(uri).timeout(const Duration(seconds: 30));
+    final response = await http.get(uri).timeout(const Duration(seconds: 60));
 
     if (response.statusCode != 200) {
       throw Exception('Tender API error: ${response.statusCode}');
