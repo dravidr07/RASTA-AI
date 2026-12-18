@@ -1,0 +1,39 @@
+﻿  int performanceScore(Map<String, dynamic> item) {
+    final progress = item['progress']?.toString() ?? '';
+    final evidence = item['evidence']?.toString() ?? '';
+
+    int progressScore;
+
+    switch (progress) {
+      case 'Completed':
+        progressScore = 100;
+        break;
+      case 'In Progress':
+        progressScore = 60;
+        break;
+      case 'Needs Rework':
+        progressScore = 20;
+        break;
+      default:
+        progressScore = 0;
+    }
+
+    int evidenceScore;
+
+    switch (evidence) {
+      case 'Reviewed - Demo':
+        evidenceScore = 100;
+        break;
+      case 'Submitted - Demo':
+        evidenceScore = 70;
+        break;
+      case 'Not Submitted':
+        evidenceScore = 20;
+        break;
+      default:
+        evidenceScore = 0;
+    }
+
+    return ((progressScore + evidenceScore) / 2).round();
+  }
+
